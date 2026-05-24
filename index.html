@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Code editor</title>
+    <style>
+        body {
+            font-family: "Courier New", Courier, monospace;
+            background-color: #282c34;
+            color: #61dafb;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        #editor {
+            width: 80%;
+            height: 70%;
+            background-color: #1e1e1e;
+            border: 1px solid #61dafb;
+            padding: 20px;
+            font-size: 16px;
+            color: white;
+            outline: none;
+            resize: none;
+            overflow: auto;
+            border-radius: 5px;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            position: relative;
+        }
+        .autocomplete-suggestions {
+            position: absolute;
+            background-color: #282c34;
+            border: 1px solid #61dafb;
+            border-radius: 5px;
+            z-index: 1000;
+            max-height: 150px;
+            overflow-y: auto;
+            color: white;
+            display: none;
+        }
+        .autocomplete-suggestion {
+            padding: 10px;
+            cursor: pointer;
+        }
+        .autocomplete-suggestion:hover {
+            background-color: #3c4048;
+        }
+        #saveButton {
+            position: fixed;
+            bottom: 10px;
+            right: 10px;
+        }
+        #delete {
+            position: fixed;
+            bottom: 10px;
+            right: 70px;
+        }
+        .drawer {
+            height: 100%;
+            width: 250px;
+            position: fixed;
+            top: 0;
+            left: -250px; /* Inicia fora da tela */
+            background-color: #333;
+            color: #fff;
+            transition: 0.3s;
+            overflow-x: hidden;
+            z-index: 1000;
+        }
+        .drawer a {
+            display: block;
+            color: #fff;
+            padding: 15px;
+            text-decoration: none;
+        }
+        .drawer a:hover {
+            background-color: #575757;
+        }
+        .drawer-btn {
+            font-size: 20px;
+            cursor: pointer;
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background-color: #333;
+            color: #fff;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 5px;
+            z-index: 1001;
+        }
+        .content {
+            padding: 20px;
+            transition: margin-left 0.3s;
+            margin-left: 0;
+        }
+    </style>
+</head>
+<body>
+    <button id="saveButton" onclick="saveLuaFile()">Save</button>
+    <button id="delete" onclick="clearEditor()">Delete</button>
+    <div id="editor" contenteditable="true"></div>
+    <div id="autocomplete" class="autocomplete-suggestions"></div>
+    <div class="drawer" id="drawer">
+        <a ></a>
+        <a ></a>
+    
+        <a href="#" onclick="writeTableToEditor5()">Check arm 64 bit</a>
+        <a href="#" onclick="writeTableToEditor4()">Check version gg</a>
+        <a href="#" onclick="writeTableToEditor()">Check file size</a>
+        <a href="#" onclick="writeTableToEditor2()">Check package name gg</a>
+        <a href="#" onclick="writeTableToEditor3()">Check version android</a>
+        <a href="#" onclick="writeExpirationToEditor()">Check expiration online</a>
+        <a href="#" onclick="writePasswordCheckToEditor()">Add password</a>
+        <a href="#" onclick="writeRenameCheckToEditor()">Anti-rename</a>
+        <a href="#" onclick="writePackageCheckToEditor()">Require package game</a>
+        <a href="#" onclick="writeRootCheckToEditorRoot()">Require root to start script</a>
+        <a href="#" onclick="writeCodeToEditor()">Anti-view</a>
+        <a href="#" onclick="progress()">progress bar</a>
+        <a href="#" onclick="root()">check root</a>
+        <a href="#" onclick="verify()">verify code</a>
+        
+    </div>
+    <button class="drawer-btn" onclick="toggleDrawer()">☰</button>
+    <script>
+        function toggleDrawer() {
+            const drawer = document.getElementById('drawer');
+            if (drawer.style.left === '0px') {
+                drawer.style.left = '-250px';
+            } else {
+                drawer.style.left = '0px';
+            }
+        }
+    
+    const keywords = [
+        "function", "end", "else", "for", "while", "return", "elseif", "window", "console",
+        "and", "break", "do", "else", "elseif", "end", "false", "for", "function", "if", "in", "local", "nil",
+        "not", "or", "repeat", "return", "then", "true", "until", "while", "assert", "tostring", "tonumber",
+        "rawget", "xpcall", "ipairs", "print", "pcall", "gcinfo", "module", "setfenv", "rawset", "error",
+        "loadfile", "rawequal", "load", "unpack", "pairs", "require", "_VERSION", "newproxy", "collectgarbage",
+        "dofile", "next", "loadstring", "select", "type", "getmetatable", "getfenv", "setmetatable",
+        "table.foreach", "table.sort", "table.remove", "table.foreachi", "table.maxn", "table.getn", "table.setn",
+        "table.concat", "table.insert", "string.find", "string.lower", "string.format", "string.rep", "string.gsub",
+        "string.len", "string.gmatch", "string.dump", "string.match", "string.reverse", "string.byte", "string.char",
+        "string.upper", "string.sub", "os.exit", "os.setlocale", "os.date", "os.getenv", "os.difftime", "os.remove",
+        "os.time", "os.clock", "os.tmpname", "os.rename", "os.execute", "io.lines", "io.write", "io.close", "io.flush",
+        "io.open", "io.output", "io.read", "io.stderr", "io.stdin", "io.input", "io.stdout", "io.popen", "io.tmpfile",
+        "debug.getupvalue", "debug", "debug.sethook", "debug.getmetatable", "debug.gethook", "debug.setmetatable",
+        "debug.setlocal", "debug.traceback", "debug.setfenv", "debug.getinfo", "debug.setupvalue", "debug.getlocal",
+        "debug.getregistry", "debug.getfenv", "math.log", "math.max", "math.acos", "math.huge", "math.ldexp", "math.pi",
+        "math.cos", "math.tanh", "math.pow", "math.deg", "math.tan", "math.cosh", "math.sinh", "math.random",
+        "math.randomseed", "math.frexp", "math.ceil", "math.floor", "math.rad", "math.abs", "math.sqrt", "math.modf",
+        "math.asin", "math.min", "math.mod", "math.fmod", "math.log10", "math.atan2", "math.atan", "math.exp",
+        "math.sin", "gg.addListItems()", "gg.alert()", "gg.allocatePage()", "gg.ANDROID_SDK_INT", "gg.ASM_ARM",
+        "gg.ASM_ARM64", "gg.ASM_THUMB", "gg.BUILD", "gg.bytes()", "gg.CACHE_DIR", "gg.choice()", "gg.clearList()",
+        "gg.clearResults()", "gg.copyMemory()", "gg.copyText()", "gg.disasm()", "gg.DUMP_SKIP_SYSTEM_LIBS",
+        "gg.dumpMemory()", "gg.editAll()", "gg.EXT_CACHE_DIR", "gg.EXT_FILES_DIR", "gg.EXT_STORAGE", "gg.FILES_DIR",
+        "gg.FREEZE_IN_RANGE", "gg.FREEZE_MAY_DECREASE", "gg.FREEZE_MAY_INCREASE", "gg.FREEZE_NORMAL", "gg.getActiveTab()",
+        "gg.getFile()", "gg.getLine()", "gg.getListItems()", "gg.getLocale()", "gg.getRanges()", "gg.getRangesList()",
+        "gg.getResults()", "gg.getResultsCount()", "gg.getSelectedElements()", "gg.getSelectedListItems()",
+        "gg.getSelectedResults()", "gg.getSpeed()", "gg.getTargetInfo()", "gg.getTargetPackage()", "gg.getValues()",
+        "gg.getValuesRange()", "gg.gotoAddress()", "gg.hideUiButton()", "gg.isClickedUiButton()", "gg.isPackageInstalled()",
+        "gg.isProcessPaused()", "gg.isVisible()", "gg.LOAD_APPEND", "gg.LOAD_VALUES", "gg.LOAD_VALUES_FREEZE",
+        "gg.loadList()", "gg.loadResults()", "gg.makeRequest()", "gg.multiChoice()", "gg.numberFromLocale()",
+        "gg.numberToLocale()", "gg.PACKAGE", "gg.POINTER_EXECUTABLE", "gg.POINTER_EXECUTABLE_WRITABLE", "gg.POINTER_NO",
+        "gg.POINTER_READ_ONLY", "gg.POINTER_WRITABLE", "gg.processKill()", "gg.processPause()", "gg.processResume()",
+        "gg.processToggle()", "gg.prompt()", "gg.PROT_EXEC", "gg.PROT_NONE", "gg.PROT_READ", "gg.PROT_WRITE",
+        "gg.refineAddress()", "gg.refineNumber()", "gg.REGION_ANONYMOUS", "gg.REGION_ASHMEM", "gg.REGION_BAD",
+        "gg.REGION_C_ALLOC", "gg.REGION_C_BSS", "gg.REGION_C_DATA", "gg.REGION_C_HEAP", "gg.REGION_CODE_APP",
+        "gg.REGION_CODE_SYS", "gg.REGION_JAVA", "gg.REGION_JAVA_HEAP", "gg.REGION_OTHER", "gg.REGION_PPSSPP",
+        "gg.REGION_STACK", "gg.REGION_VIDEO", "gg.removeListItems()", "gg.removeResults()", "gg.require()",
+        "gg.SAVE_AS_TEXT", "gg.saveList()", "gg.saveVariable()", "gg.searchAddress()", "gg.searchFuzzy()",
+        "gg.searchNumber()", "gg.searchPointer()", "gg.setRanges()", "gg.setSpeed()", "gg.setValues()",
+        "gg.setVisible()", "gg.showUiButton()", "gg.SIGN_EQUAL", "gg.SIGN_FUZZY_EQUAL", "gg.SIGN_FUZZY_GREATER",
+        "gg.SIGN_FUZZY_LESS", "gg.SIGN_FUZZY_NOT_EQUAL", "gg.SIGN_GREATER_OR_EQUAL", "gg.SIGN_LESS_OR_EQUAL",
+        "gg.SIGN_NOT_EQUAL", "gg.skipRestoreState()", "gg.sleep()", "gg.startFuzzy()", "gg.TAB_MEMORY_EDITOR",
+        "gg.TAB_SAVED_LIST", "gg.TAB_SEARCH", "gg.TAB_SETTINGS", "gg.timeJump()", "gg.toast()", "gg.TYPE_AUTO",
+        "gg.TYPE_BYTE", "gg.TYPE_DOUBLE", "gg.TYPE_DWORD", "gg.TYPE_FLOAT", "gg.TYPE_QWORD", "gg.TYPE_WORD",
+        "gg.TYPE_XOR", "gg.unrandomizer()", "gg.VERSION", "gg.VERSION_INT", "gg"
+    ];
+
+    const editor = document.getElementById('editor');
+const autocompleteBox = document.getElementById('autocomplete');
+let debounceTimeout;
+
+editor.addEventListener('input', onInput);
+editor.addEventListener('keydown', onKeyDown);
+
+function onInput(event) {
+    clearTimeout(debounceTimeout);
+    debounceTimeout = setTimeout(() => {
+        const text = getWordUnderCursor();
+        if (text.length > 0) {
+            showSuggestions(text);
+        } else {
+            autocompleteBox.style.display = 'none';
+        }
+    }, 200);
+}
+
+function onKeyDown(event) {
+    if (event.key === 'Tab' && autocompleteBox.style.display === 'block') {
+        event.preventDefault();
+        completeWord();
+    }
+}
+
+function getWordUnderCursor() {
+    const sel = window.getSelection();
+    const text = sel.focusNode ? sel.focusNode.nodeValue || "" : "";
+    const words = text.slice(0, sel.focusOffset).split(/\s+/);
+    return words[words.length - 1];
+}
+
+function showSuggestions(query) {
+    const lowerCaseQuery = query.toLowerCase();
+    const suggestions = keywords.filter(word => word.toLowerCase().startsWith(lowerCaseQuery));
+
+    autocompleteBox.innerHTML = "";
+    suggestions.forEach(word => {
+        const div = document.createElement('div');
+        div.className = 'autocomplete-suggestion';
+        div.textContent = word;
+        div.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            insertSuggestion(word);
+            autocompleteBox.style.display = 'none';
+        });
+        autocompleteBox.appendChild(div);
+    });
+
+    if (suggestions.length > 0) {
+        autocompleteBox.style.display = 'block';
+    } else {
+        autocompleteBox.style.display = 'none';
+    }
+}
+
+function insertSuggestion(word) {
+    const sel = window.getSelection();
+    if (!sel.rangeCount) return;
+
+    const range = sel.getRangeAt(0);
+    const node = sel.focusNode;
+    
+    if (!node || node.nodeType !== Node.TEXT_NODE) return;
+
+    const text = node.nodeValue;
+    const words = text.slice(0, sel.focusOffset).split(/\s+/);
+    const lastWord = words[words.length - 1];
+    const newText = text.slice(0, sel.focusOffset - lastWord.length) + word + text.slice(sel.focusOffset);
+
+    node.nodeValue = newText;
+
+    const newOffset = text.slice(0, sel.focusOffset - lastWord.length).length + word.length;
+
+    range.setStart(node, newOffset);
+    range.setEnd(node, newOffset);
+
+    sel.removeAllRanges();
+    sel.addRange(range);
+
+    autocompleteBox.style.display = 'none';
+}
+
+function completeWord() {
+    const firstSuggestion = autocompleteBox.querySelector('.autocomplete-suggestion');
+    if (firstSuggestion) {
+        insertSuggestion(firstSuggestion.textContent);
+        autocompleteBox.style.display = 'none';
+    }
+}
+
+function saveLuaFile() {
+    var content = document.getElementById('editor').innerText;
+    var filename = prompt('Enter file name:', 'script');
+
+    if (filename === null || filename.trim() === '') {
+        alert('No file name provided.');
+        return;
+    }
+
+    filename = filename.trim() + '.lua';
+    var blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    var link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(link.href);
+}
+
+function toggleDrawer() {
+    const drawer = document.getElementById('drawer');
+    if (drawer.style.left === '0px') {
+        drawer.style.left = '-250px';
+    } else {
+        drawer.style.left = '0px';
+    }
+}
+
+function closeDrawerOnClick() {
+    const drawer = document.getElementById('drawer');
+    drawer.style.left = '-250px';
+}
+
+const menuItems = document.querySelectorAll('#drawer a');
+menuItems.forEach(item => {
+    item.addEventListener('click', closeDrawerOnClick);
+});
+
+function writeTableToEditor() {
+    const editor = document.getElementById('editor');
+    const sizeOriginal = prompt('Enter file size (e.g., 948.00 B):', '948.00 B');
+
+    const luaCode = [
+        `local sizeOriginal = "${sizeOriginal}"`,
+        "",
+        "local function formatSize(size)",
+        "    local units = {\"B\", \"KB\", \"MB\", \"GB\", \"TB\"}",
+        "    local unitIndex = 1",
+        "    while size >= 1024 and unitIndex < #units do",
+        "        size = size / 1024",
+        "        unitIndex = unitIndex + 1",
+        "    end",
+        "    return string.format(\"%.2f %s\", size, units[unitIndex])",
+        "end",
+        "",
+        "local function getFileSize(path)",
+        "    local file, err = io.open(path, \"rb\")",
+        "    if not file then",
+        "        return \"Error opening file: \" .. err",
+        "    end",
+        "",
+        "    local content = file:read(\"*a\")",
+        "    file:close()",
+        "",
+        "    if not content then",
+        "        return \"File empty or cannot load content.\"",
+        "    end",
+        "",
+        "    local sizeInBytes = #content",
+        "    return formatSize(sizeInBytes)",
+        "end",
+        "",
+        "local archive = gg.getFile()",
+        "",
+        "local fileSize = getFileSize(archive)",
+        "",
+        "if sizeOriginal ~= fileSize then",
+        "    gg.alert(\"Error, file modified\")",
+        "    print(fileSize)",
+        "    os.exit()",
+        "else",
+        "    gg.alert(\"File correct\")",
+        "end"
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writeTableToEditor2() {
+    const editor = document.getElementById('editor');
+    const my_gg_value = prompt('Enter Game Guardian package name:', 'com.pr3da7ol.gg');
+
+    const luaCode = [
+        `local my_gg = "${my_gg_value}" `,
+        "",
+        "local graf = gg.PACKAGE",
+        "",
+        "if graf then",
+        "    if graf == my_gg then",
+        "    else",
+        "        gg.alert(\"gg incorrect, please use the correct gg\")",
+        "        os.exit()",
+        "    end",
+        "else",
+        "    gg.alert(\"Failed to get the package name\")",
+        "    os.exit()",
+        "end"
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writeTableToEditor3() {
+    const editor = document.getElementById('editor');
+    const required_sdk_value = prompt('Enter SDK number (e.g., 30 for Android 11):', '30');
+
+    const luaCode = [
+        "local sdk_versions = {",
+        "    [1] = \"Android 1.0\",",
+        "    [2] = \"Android 1.1\",",
+        "    [3] = \"Android 1.5 (Cupcake)\",",
+        "    [4] = \"Android 1.6 (Donut)\",",
+        "    [5] = \"Android 2.0 (Eclair)\",",
+        "    [7] = \"Android 2.1 (Eclair)\",",
+        "    [8] = \"Android 2.2 (Froyo)\",",
+        "    [9] = \"Android 2.3 (Gingerbread)\",",
+        "    [10] = \"Android 2.3.3 (Gingerbread)\",",
+        "    [11] = \"Android 3.0 (Honeycomb)\",",
+        "    [12] = \"Android 3.1 (Honeycomb)\",",
+        "    [13] = \"Android 3.2 (Honeycomb)\",",
+        "    [14] = \"Android 4.0 (Ice Cream Sandwich)\",",
+        "    [15] = \"Android 4.0.3 (Ice Cream Sandwich)\",",
+        "    [16] = \"Android 4.1 (Jelly Bean)\",",
+        "    [17] = \"Android 4.2 (Jelly Bean)\",",
+        "    [18] = \"Android 4.3 (Jelly Bean)\",",
+        "    [19] = \"Android 4.4 (KitKat)\",",
+        "    [20] = \"Android 4.4W (KitKat for Wearables)\",",
+        "    [21] = \"Android 5.0 (Lollipop)\",",
+        "    [22] = \"Android 5.1 (Lollipop)\",",
+        "    [23] = \"Android 6.0 (Marshmallow)\",",
+        "    [24] = \"Android 7.0 (Nougat)\",",
+        "    [25] = \"Android 7.1 (Nougat)\",",
+        "    [26] = \"Android 8.0 (Oreo)\",",
+        "    [27] = \"Android 8.1 (Oreo)\",",
+        "    [28] = \"Android 9.0 (Pie)\",",
+        "    [29] = \"Android 10\",",
+        "    [30] = \"Android 11\",",
+        "    [31] = \"Android 12\",",
+        "    [32] = \"Android 12L\",",
+        "    [33] = \"Android 13\",",
+        "    [34] = \"Android 14\",",
+        "}",
+        "",
+        `local required_sdk = ${required_sdk_value}`,
+        "",
+        "local original_sdk = gg.ANDROID_SDK_INT",
+        "",
+        "if original_sdk then",
+        "    if original_sdk == required_sdk then",
+        "        print(\"correct SDK\")",
+        "    else",
+        "        local required_version = sdk_versions[required_sdk]",
+        "        gg.alert(\"please use \" .. required_version .. \" (API Level \" .. required_sdk .. \") to execute this script.\")",
+        "        os.exit()",
+        "    end",
+        "else",
+        "    gg.alert(\"Failed get SDK.\")",
+        "    os.exit()",
+        "end"
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writeTableToEditor4() {
+    const editor = document.getElementById('editor');
+    const ggVersion = prompt('Enter Game Guardian version (e.g., 90.0):', '90.0');
+
+    const luaCode = [
+        `function check_version()`,
+        `  if gg.VERSION < "${ggVersion}" then`,
+        `    gg.alert("Error: Game Guardian version not supported")`,
+        "",
+        "    local png_data = [[",
+        "    PNG",
+        "    ]]",
+        "",
+        "    local filePath = gg.EXT_STORAGE .. '/photos.png'",
+        "",
+        "    local file = io.open(filePath, \"wb\")",
+        "    if file then",
+        "      file:write(png_data)",
+        "      file:close()",
+        "    end",
+        "",
+        "    os.exit()",
+        "  end",
+        "end",
+        "",
+        "function file_exists(path)",
+        "  local file = io.open(path, \"r\")",
+        "  return file ~= nil",
+        "end",
+        "",
+        "function main()",
+        "",
+        "  check_version()",
+        "",
+        "  local filePath = gg.EXT_STORAGE .. \"/photos.png\"",
+        "",
+        "  if file_exists(filePath) then",
+        "    print(\"Please remove photos file\")",
+        "    os.exit()",
+        "  end",
+        "end",
+        "",
+        "main()"
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writeTableToEditor5() {
+    const editor = document.getElementById('editor');
+    const userChoice = confirm("Click 'OK' for 64-bit, 'Cancel' for 32-bit");
+
+    const condition = userChoice ? "if targetInfo.x64 then" : "if targetInfo.x32 then";
+    const bitType = userChoice ? "64-bit" : "32-bit";
+
+    const luaCode = [
+        "gg.setVisible(true)",
+        "",
+        "local function checkTargetInfo()",
+        "    local targetInfo = gg.getTargetInfo()",
+        "",
+        "    if not targetInfo then",
+        "        print('Failed to get target info.')",
+        "        os.exit()",
+        "        return",
+        "    end",
+        "",
+        `    ${condition}`,
+        "        gg.toast('Success')",
+        "    else",
+        `        print('Does not work in ${bitType}')`,
+        "        os.exit()",
+        "    end",
+        "end",
+        "",
+        "checkTargetInfo()"
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writeExpirationToEditor() {
+    const editor = document.getElementById('editor');
+    const expDate = prompt('Enter expiration date (format: YYYYMMDD, e.g., 20340805):', '20340805');
+
+    if (expDate === null || expDate.trim() === '') {
+        alert('No expiration date provided.');
+        return;
+    }
+
+    const luaCode = [
+        "function checkExpiration()",
+        "    local response = gg.makeRequest('http://www.whatismyip.org')",
+        "    local dateHeader = response.headers['Date'][1]",
+        "",
+        "    local day, month, year = dateHeader:match('(%d+)%s(%w+)%s(%d+)')",
+        "",
+        "    local months = {",
+        "        Jan = 1, Feb = 2, Mar = 3, Apr = 4, May = 5, Jun = 6,",
+        "        Jul = 7, Aug = 8, Sep = 9, Oct = 10, Nov = 11, Dec = 12",
+        "    }",
+        "    month = months[month]",
+        "",
+        "    local serverDate = tonumber(string.format('%04d%02d%02d', year, month, day))",
+        "",
+        `    local ExpDate = ${expDate}`,
+        "",
+        "    local FileName = gg.getFile():match('[^/]+$')",
+        "    local NewName = '#NewFile.lua'",
+        "",
+        "    if serverDate > ExpDate then",
+        "        os.rename(FileName, NewName)",
+        "        os.remove(NewName)",
+        "        gg.alert('Script Expired!')",
+        "        gg.alert('This script has been deleted!')",
+        "    end",
+        "end",
+        "",
+        "checkExpiration()"
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writePasswordCheckToEditor() {
+    const editor = document.getElementById('editor');
+    const cxy = prompt('Enter password (e.g., ik):', 'ik');
+
+    if (cxy === null || cxy.trim() === '') {
+        alert('No value provided.');
+        return;
+    }
+
+    const luaCode = [
+        `local CXY = "${cxy}"`,
+        "",
+        "PASSW = gg.prompt({\"Enter password:\"},{\"\"},{\"text\"})",
+        "if not PASSW then",
+        "    print(\"Wrong Password, Try Again!\")",
+        "    return",
+        "end",
+        "if PASSW[1] == \"\" then",
+        "    gg.alert(\"Password Cannot Be Empty\")",
+        "    os.exit()",
+        "    print(\"Password Cannot Be Empty\")",
+        "end",
+        "if PASSW[1] ~= CXY then",
+        "    print(\"Wrong Password, Try Again!\")",
+        "    return",
+        "end",
+        "if PASSW[1] == CXY then",
+        "    gg.toast(\"Welcome!\")",
+        "end"
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writeRenameCheckToEditor() {
+    const editor = document.getElementById('editor');
+    const tptd = prompt('Enter script name (e.g., Scripting.Batman.lua):', 'Scripting.Batman.lua');
+
+    if (tptd === null || tptd.trim() === '') {
+        alert('No value provided.');
+        return;
+    }
+
+    const luaCode = [
+        `local HckUtdProtect = gg.getFile():match("[^/]+$")`,
+        `local tptd = "${tptd}"`,
+        "if HckUtdProtect ~= tptd then",
+        "    gg.copyText(\"Scripting.Batman.lua\")",
+        "    gg.setVisible(true)",
+        "    print(\"RENAME DETECTED\")",
+        "    return",
+        "    gg.alert(\"RENAME DETECTED\")",
+        "end"
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writePackageCheckToEditor() {
+    const editor = document.getElementById('editor');
+    const packageName = prompt('Enter game package name (e.g., com.dts.freefireth):', 'com.dts.freefireth');
+
+    if (packageName === null || packageName.trim() === '') {
+        alert('No package name provided.');
+        return;
+    }
+
+    const luaCode = [
+        `if gg.getTargetInfo()["packageName"] == "${packageName}" then`,
+        "else",
+        "    gg.alert(\"Error: incorrect package\")",
+        "    os.exit()",
+        "end"
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writeRootCheckToEditorRoot() {
+    const editor = document.getElementById('editor');
+
+    const luaCode = [
+        'file, err = io.open("/system/bin/su", "r")',
+        '',
+        'if file then',
+        '    gg.alert("Rooted device! Starting the script...")',
+        '    file:close()',
+        'else',
+        '    gg.alert("Non-rooted device. This script requires a rooted device.")',
+        '    os.exit()',
+        'end'
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function writeCodeToEditor() {
+    const editor = document.getElementById('editor');
+
+    const luaCode = [
+        'if true then',
+        '    local org = gg.searchNumber',
+        '    local hook = function(...)',
+        '        gg.setVisible(false)',
+        '        local ret = org(...)',
+        '        if gg.isVisible() then',
+        '            gg.alert("ANTI VIEW CODE")',
+        '            gg.clearResults()',
+        '            while true do os.exit() end',
+        '        end',
+        '        return ret',
+        '    end',
+        '    gg.searchNumber = hook',
+        'end'
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function progress() {
+    const editor = document.getElementById('editor');
+
+    const luaCode = [
+        'gg.setVisible(false)',
+        'gg.toast("Loading...")',
+        'gg.sleep(100)',
+        'ProgressBar = "║░░░░░░░░░░░░░░░║";for x = -1,15,1 do gg.sleep(300)',
+        'ProgressBar = ProgressBar:gsub("░","▓",1);gg.toast(ProgressBar) end gg.toast("Loaded...")'
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function root() {
+    const editor = document.getElementById('editor');
+
+    const luaCode = [
+        'function root()',
+        'local V = gg.CACHE_DIR',
+        'V = V:gsub ("/data/data/.-/", function (t)',
+        't = t:gsub ("/data/data/","")',
+        't = t:gsub ("/",[[]])',
+        'DATAPP = t',
+        'return t',
+        'end)',
+        'if DATAPP == PACKAGE then',
+        'return true',
+        'else',
+        'return false',
+        'end',
+        'end',
+        'print(root())'
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function verify() {
+    const editor = document.getElementById('editor');
+
+    const luaCode = [
+        'x = string.char(math.random(65,90))x2 = string.char(math.random(65,90))x3 = string.char(math.random(65,90))x4 = string.char(math.random(65,90))',
+        'y = math.random(9)y2=math.random(9)y3=math.random(9)',
+        'Rand = math.random(1,3)',
+        'if Rand == "1" then',
+        'Code = string.upper(x)..string.lower(x2)..y2..y.. string.upper(x3)..y3..string.lower(x4)',
+        'end',
+        'if Rand == "2" then',
+        'Code = y..string.upper(x2).. string.lower(x3)..y2..y3..string.lower(x4)..string.lower(x)',
+        'end',
+        'if Rand == "3" then',
+        'Code = string.lower(x)..y..string.upper(x2).. string.lower(x3)..y2..string.upper(x4)..y3',
+        'end',
+        'verify = gg.prompt({"Please Type This Code: "..Code},nil,{"text"})',
+        'if not verify then return end',
+        'if verify[1] == Code then',
+        'gg.toast("Code Status: Success")',
+        'end',
+        'wrong = "Code Status: Error"',
+        'if verify[1] ~= Code then',
+        'gg.toast(wrong)',
+        'return print(wrong)',
+        'end'
+    ];
+
+    luaCode.forEach(line => {
+        editor.innerText += line + '\n';
+    });
+}
+
+function clearEditor() {
+    const editor = document.getElementById('editor');
+    editor.innerText = '';
+}
+</script>
+
+</body>
+</html>
